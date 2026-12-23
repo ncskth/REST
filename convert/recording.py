@@ -54,6 +54,26 @@ class MaskFile:
     def __exit__(self, *exc):
         self.fp.close()
 
+@dataclasses.dataclass
+class BboxFile:
+
+    file: str
+    polygon: str
+
+    @functools.cached_property
+    def bbox(self):
+        return self.fp[f"{self.polygon}_bbox"][()]
+
+    def __getitem__(self, index):
+        return self.bbox[index]
+
+    def __enter__(self):
+        self.fp = h5py.File(self.file)
+        return self
+
+    def __exit__(self, *exc):
+        self.fp.close()
+
 
 @dataclasses.dataclass
 class EventRecording:

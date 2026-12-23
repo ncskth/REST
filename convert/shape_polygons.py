@@ -76,58 +76,36 @@ POLYGONS["saw"] = [
     [offset_x + blade_length + 0.043, -saw_handle_thickness, offset_z - 0.03 + 0.105],
 ]
 
-offset_x = -0
-offset_z = 0.014
-hammer_total_width = 0.1
-hammer_thinnering = 0.002
-hammer_dip_right = 0.03
-hammer_front_length = 0.02
-hammer_back_length = 0.05
-hammer_front_thickness = 0.024
+# Hammer outline in the object frame (metres). The head was measured by
+# back-projecting events from the hammer recordings onto the object plane
+# (see git history for the previous parametric version). The claw is a curved
+# band roughly 2 cm thick; the old straight wedge under-covered it.
 hammer_stem_thickness = 0.013
 hammer_stem_length = 0.097
-hammer_spike_thing_down = 0.011
-
 POLYGONS["hammer"] = [
-    [offset_x, 0, offset_z],
-    [offset_x + hammer_dip_right, 0, offset_z],
-    [offset_x + hammer_dip_right, 0, offset_z - hammer_thinnering],
-    [
-        offset_x + hammer_dip_right + hammer_front_length,
-        0,
-        offset_z - hammer_thinnering,
-    ],
-    [
-        offset_x + hammer_dip_right + hammer_front_length,
-        0,
-        offset_z - hammer_thinnering - hammer_front_thickness,
-    ],
-    [
-        offset_x + hammer_stem_thickness / 2,
-        0,
-        offset_z - hammer_thinnering - hammer_front_thickness,
-    ],
-    [
-        offset_x + hammer_stem_thickness / 2,
-        0,
-        offset_z - hammer_thinnering - hammer_front_thickness - hammer_stem_length,
-    ],
-    [
-        offset_x - hammer_stem_thickness / 2,
-        0,
-        offset_z - hammer_thinnering - hammer_front_thickness - hammer_stem_length,
-    ],
-    [
-        offset_x - hammer_stem_thickness / 2,
-        0,
-        offset_z - hammer_thinnering - hammer_front_thickness,
-    ],
-    [
-        offset_x - hammer_stem_thickness / 2 - hammer_back_length,
-        0,
-        offset_z - hammer_thinnering - hammer_front_thickness - hammer_spike_thing_down,
-    ],
-    [offset_x, 0, offset_z],
+    [0.000, 0, 0.014],  # top centre
+    [0.030, 0, 0.014],
+    [0.030, 0, 0.012],  # small dip at the neck
+    [0.052, 0, 0.012],  # striking face, top
+    [0.052, 0, -0.011],  # striking face, bottom
+    [hammer_stem_thickness / 2, 0, -0.011],  # neck, right
+    [hammer_stem_thickness / 2, 0, -0.011 - hammer_stem_length - 0.001],
+    [-hammer_stem_thickness / 2, 0, -0.011 - hammer_stem_length - 0.001],
+    [-hammer_stem_thickness / 2, 0, -0.011],  # neck, left
+    # claw, lower edge out to the tip
+    [-0.015, 0, -0.012],
+    [-0.025, 0, -0.014],
+    [-0.035, 0, -0.017],
+    [-0.045, 0, -0.021],
+    [-0.052, 0, -0.026],
+    [-0.057, 0, -0.024],  # claw tip
+    # claw, upper edge back to the top
+    [-0.050, 0, -0.010],
+    [-0.043, 0, -0.002],
+    [-0.034, 0, 0.005],
+    [-0.024, 0, 0.011],
+    [-0.012, 0, 0.014],
+    [0.000, 0, 0.014],
 ]
 
 plier_top_edge_to_clip_top = 0.018

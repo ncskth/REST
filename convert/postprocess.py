@@ -5,7 +5,7 @@ import time
 import imageio
 import pathlib
 import logging
-from typing import Optional
+import contextlib
 
 import scipy
 import matplotlib.pyplot as plt
@@ -20,16 +20,6 @@ import torch
 import recording
 
 
-def draw_polygon(points, pose):
-    (px, py, x, y, z, qw, qx, qy, qz) = pose
-
-    object_q = scipy.spatial.transform.Rotation.from_quat([qx, qy, qz, qw])
-    points = object_q.apply(points)
-    points += np.array([x, y, z])
-    pixels = positions_to_pixels(points)
-    return pixels
-
-
 def positions_to_pixels(positions):
     camera_matrix = np.array(
         [[1700.74372, 0, 650.172869], [0, 1700.74372, 285.398327], [0, 0, 1]]
@@ -38,6 +28,16 @@ def positions_to_pixels(positions):
     vec = np.array([0, 0, 0], dtype=np.float32)
     distortion_coeff = np.array([0, 0, 0, 0, 0], dtype=np.float32)
     pixels, _ = cv2.projectPoints(positions, vec, vec, camera_matrix, distortion_coeff)
+    return pixels
+
+
+def draw_polygon(points, pose):
+    (px, py, x, y, z, qw, qx, qy, qz) = pose
+
+    object_q = scipy.spatial.transform.Rotation.from_quat([qx, qy, qz, qw])
+    points = object_q.apply(points)
+    points += np.array([x, y, z])
+    pixels = positions_to_pixels(points)
     return pixels
 
 
@@ -128,15 +128,39 @@ def add_bbox_to_file(
                     masks[polygon][buffer_index : buffer_index + len(buffer)] = buffer
 
 
-def generate_video(fr, file, root, fps=30, codec="ffv1", size=(1280, 720)):
+def generate_video(
+    fr,
+    file,
+    root,
+    use_masks: bool,
+    use_bbox: bool,
+    fps=30,
+    codec="ffv1",
+    size=(1280, 720),
+):
     """
     Save a video from a sparse tensor of events
     """
+    if not (use_masks or use_bbox):
+        logging.warning("No masks or bbox to render")
+        return
+
     for polygon in fr.shapes_present:
-        # Create a video writer
-        filename = root / f"{str(file.parent.name)}_{polygon}.avi"
-        # Open mask file
-        with recording.MaskFile(fr.mask_file, polygon) as mask_read:
+        with contextlib.ExitStack() as exit_stack:  # Exit stack to close files
+            # Create a video writer
+            filename = root / f"{str(file.parent.name)}_{polygon}.avi"
+            mask_read = None
+            bbox_read = None
+
+            # Open mask or bbox file
+            if use_bbox:
+                bbox_read = recording.BboxFile(fr.bbox_file, polygon)
+                exit_stack.enter_context(bbox_read)
+            if use_masks:
+                mask_read = recording.MaskFile(fr.mask_file, polygon)
+                exit_stack.enter_context(mask_read)
+
+            # Write frames one-by-one
             with imageio.get_writer(filename, fps=fps, codec=codec) as writer:
                 for i in tqdm_ray.tqdm(
                     range(fr.frame_number), desc=f"{file.stem} video {polygon}"
@@ -145,7 +169,7 @@ def generate_video(fr, file, root, fps=30, codec="ffv1", size=(1280, 720)):
                     frame_pol = fr.frame(i).sum(0).to_dense().permute(2, 1, 0)
                     # Add a blue + alpha channel
                     alpha = torch.ones(*frame_pol.shape[:-1], 1)
-                    frame_rgba = torch.concat(
+                    frame = torch.concat(
                         [
                             frame_pol.clip(0, 1),
                             torch.zeros(*frame_pol.shape[:-1], 1),
@@ -153,21 +177,33 @@ def generate_video(fr, file, root, fps=30, codec="ffv1", size=(1280, 720)):
                         ],
                         dim=-1,
                     )
+
                     # 2. Extract mask
-                    mask_orig = mask_read[i]
-                    mask_bool = torch.from_numpy(mask_orig).T.unsqueeze(-1)
-                    mask_rgba = torch.concat(
-                        [
-                            mask_bool.repeat(1, 1, 3) * 0.2,
-                            (alpha - 1) * mask_bool,
-                        ],
-                        dim=-1,
-                    )
-                    frame = (
-                        ((frame_rgba + mask_rgba).clip(0, 1) * 255)
-                        .numpy()
-                        .astype(np.uint8)
-                    )
+                    if use_masks:
+                        mask_orig = mask_read[i]
+                        mask_bool = torch.from_numpy(mask_orig).T.unsqueeze(-1)
+                        mask_rgba = torch.concat(
+                            [
+                                mask_bool.repeat(1, 1, 3) * 0.2,
+                                (alpha - 1) * mask_bool,
+                            ],
+                            dim=-1,
+                        )
+                        frame = (frame + mask_rgba).clip(0, 1)
+
+                    # 3. Extract bbox
+                    frame = frame.numpy().astype(np.uint8) * 255 # Use numpy format
+                    if use_bbox:
+                        bbox = bbox_read[i]
+                        cv2.rectangle(
+                            frame,
+                            (int(bbox[0]), int(size[1] - bbox[1])), # Flip height
+                            (int(bbox[2]), int(size[1] - bbox[3])), # Flip height
+                            (0, 0, 255),  # BGR color
+                            2,
+                        )
+
+                    # Write frame
                     writer.append_data(frame)
 
 
@@ -185,7 +221,7 @@ def process_file(file, render_video, masks, bbox, total_bar):
             if masks or bbox:
                 add_bbox_to_file(fr, add_masks=masks, add_bbox=bbox)
             if render_video:
-                generate_video(fr, file, render_video)
+                generate_video(fr, file, render_video, use_masks=masks, use_bbox=bbox)
 
             total_bar.update.remote(1)
         except Exception as e:

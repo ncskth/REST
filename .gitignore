@@ -5,3 +5,6 @@ fmt/
 h5pp/
 openeb/
 flatbuffers/
+convert/processing_log.txt
+recorder/build/
+*.egg-info/
